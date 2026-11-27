@@ -1,14 +1,8 @@
-import { analyticsAvailable, firebaseConfigured, firebaseInitializationError, firebaseReady, getPublishedProducts, setAnalyticsConsent, trackStoreEvent } from './firebase-client.js';
+import { loadStoreData, STORE_DATA_KEY } from './store-data.js';
 
-/* SIKKA product catalogue. Replace the clearly marked names, prices and copy
-   when final product information is available; image pairs are matched by index. */
-let products = [
-  { id:'sikka-01', name:'Oversized Tee 01', collection:'FIRST EDITION', price:null, mrp:null, description:'A heavyweight oversized tee with the “Value Is Earned” SIKKA graphic.', front:'OversizedTee/tshirtFront/SikkaF%20(1).png', side:'OversizedTee/tshirtSide/SikkaS%20(1).png', sizes:[], inventory:[], availability:null },
-  { id:'sikka-02', name:'Oversized Tee 02', collection:'FIRST EDITION', price:null, mrp:null, description:'A heavyweight oversized tee with the “Built Different” SIKKA graphic.', front:'OversizedTee/tshirtFront/SikkaF%20(2).png', side:'OversizedTee/tshirtSide/SikkaS%20(2).png', sizes:[], inventory:[], availability:null },
-  { id:'sikka-03', name:'Oversized Tee 03', collection:'FIRST EDITION', price:null, mrp:null, description:'A heavyweight oversized tee with the “Born to Rule” SIKKA graphic.', front:'OversizedTee/tshirtFront/SikkaF%20(3).png', side:'OversizedTee/tshirtSide/SikkaS%20(3).png', sizes:[], inventory:[], availability:null },
-  { id:'sikka-04', name:'Oversized Tee 04', collection:'FIRST EDITION', price:null, mrp:null, description:'A heavyweight oversized tee from the SIKKA First Edition.', front:'OversizedTee/tshirtFront/SikkaF%20(4).png', side:'OversizedTee/tshirtSide/SikkaS%20(4).png', sizes:[], inventory:[], availability:null },
-  { id:'sikka-05', name:'Oversized Tee 05', collection:'FIRST EDITION', price:null, mrp:null, description:'A heavyweight oversized tee from the SIKKA First Edition.', front:'OversizedTee/tshirtFront/SikkaF%20(5).png', side:'OversizedTee/tshirtSide/SikkaS%20(5).png', sizes:[], inventory:[], availability:null }
-];
+const storeData = loadStoreData();
+const settings = storeData.settings;
+let products = storeData.products.filter(product => product.status !== 'archived' && product.status !== 'draft');
 
 const $ = (selector, root=document) => root.querySelector(selector);
 const rack = $('#rack');
@@ -26,15 +20,41 @@ let detailIndex = 0;
 let focusBeforeDialog = null;
 let pointerStart = null;
 let animationFrame = 0;
-const contactSettings = { email:'', instagram:'', businessInquiry:'', customerSupport:'' };
+function setHeadline(lead, accent) {
+  const title=$('#intro-title'), emphasized=document.createElement('em');
+  title.replaceChildren(document.createTextNode(`${lead} `),emphasized);
+  emphasized.textContent=accent;
+}
 
-const analyticsConsent=$('#analytics-consent');
-if(analyticsAvailable){
-  let consent=null;try{consent=localStorage.getItem('sikka-analytics-consent-v1');}catch{}
-  analyticsConsent.hidden=consent==='yes'||consent==='no';
-  $('#analytics-allow').addEventListener('click',()=>{setAnalyticsConsent(true);analyticsConsent.hidden=true;});
-  $('#analytics-decline').addEventListener('click',()=>{setAnalyticsConsent(false);analyticsConsent.hidden=true;});
-}else analyticsConsent.hidden=true;
+function applySettings() {
+  const color=(value,fallback)=>/^#[\da-f]{6}$/i.test(value||'')?value:fallback;
+  document.documentElement.style.setProperty('--paper',color(settings.pageColor,'#f3f1ea'));
+  document.documentElement.style.setProperty('--ink',color(settings.textColor,'#141412'));
+  document.documentElement.style.setProperty('--lime',color(settings.accentColor,'#dfff00'));
+  document.title=`${settings.brandName} — ${settings.heroAccent.replace(/[.!?]+$/,'')}`;
+  const description=document.querySelector('meta[name="description"]');
+  if(description)description.content=settings.seoDescription;
+  const logo=$('.wordmark');
+  if(logo?.firstChild) logo.firstChild.nodeValue=settings.brandName;
+  logo?.setAttribute('aria-label',`${settings.brandName} home`);
+  $('#hero-eyebrow').textContent=settings.eyebrow;
+  setHeadline(settings.heroLead,settings.heroAccent);
+  $('#intro-line-one').textContent=settings.introLine1;
+  $('#intro-line-two').textContent=settings.introLine2;
+  $('#edition-name').textContent=settings.edition;
+  $('#edition-number').textContent=`— ${settings.editionNumber}`;
+  $('#footer-left').textContent=settings.footerLeft;
+  $('#footer-center').textContent=settings.footerCenter;
+  $('#footer-right').textContent=settings.footerRight;
+  const phrases=(settings.ticker||'').split(/[·|]+/).map(value=>value.trim()).filter(Boolean);
+  const ticker=$('.ticker-copy');
+  ticker.replaceChildren();
+  for(let repeat=0;repeat<2;repeat++) for(const phrase of phrases){const word=document.createElement('span');word.textContent=`${settings.brandName}  ${phrase} `;const mark=document.createElement('b');mark.textContent='✳';ticker.append(word,mark);}
+  $('.ticker').setAttribute('aria-label',`${settings.brandName} ${settings.ticker}`);
+  $('#shipping-note').textContent=settings.shippingNote;
+}
+
+applySettings();
 
 function loadImage(path) {
   if (!imageCache.has(path)) {
@@ -55,7 +75,7 @@ function prepareImage(source, removeWhiteBackground=false) {
   sourceContext.drawImage(source, 0, 0);
   let frame;
   try { frame = sourceContext.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height); }
-  catch { return source; } // Cross-origin Firebase images still render; pixel processing is optional.
+  catch { return source; } // Pixel processing is optional when the browser blocks canvas access.
   const { data, width, height } = frame;
 
   // One uploaded side PNG has an opaque white studio background. Clear only
@@ -268,7 +288,6 @@ function openDetail(index) {
   setActive(index);
   renderDetail(index);
   const product=products[detailIndex];
-  trackStoreEvent('view_item',{currency:'INR',value:product.price??0,items:[{item_id:product.id,item_name:product.name,price:product.price??0}]});
   detailDialog.showModal();
   document.body.classList.add('dialog-open');
   $('.detail-prev', detailDialog).focus({ preventScroll:true });
@@ -288,6 +307,10 @@ detailDialog.querySelectorAll('[data-close-detail]').forEach(button => button.ad
 detailDialog.addEventListener('cancel', event => { event.preventDefault(); closeDetail(); });
 $('#availability-button').addEventListener('click', () => {
   const product = products[detailIndex];
+  if (settings.contactEmail) {
+    window.location.href=`mailto:${settings.contactEmail}?subject=${encodeURIComponent(`Question about ${product.name}`)}`;
+    return;
+  }
   const message = $('#availability-message');
   const sizes = product.sizes?.length ? `Available sizes: ${product.sizes.join(', ')}.` : '';
   message.textContent = product.availability || sizes || 'Availability and sizes have not been confirmed yet. Please check back or contact SIKKA for product information.';
@@ -295,15 +318,19 @@ $('#availability-button').addEventListener('click', () => {
 });
 
 const infoDialog = $('#info-dialog');
-const infoPanels = {
-  about: { kicker:'SIKKA / ABOUT', title:'Rooted here.<br>Made to move.', body:'<p>SIKKA is an independent Indian streetwear label shaped by heritage, self-expression and the people who wear it.</p><p>We make graphic-led pieces with a contemporary point of view: familiar stories, worn in your own way.</p><p><strong>Wear your identity.</strong></p>' },
-  contact: { kicker:'SIKKA / CONTACT', title:'Start a<br>conversation.', body:`<p>For customer support, collaborations or business enquiries, update the <code>contactSettings</code> object in <code>app.js</code>.</p><p>Email: ${contactSettings.email || 'Add your email'}<br>Instagram: ${contactSettings.instagram || 'Add your Instagram'}<br>Business: ${contactSettings.businessInquiry || 'Add business contact'}<br>Support: ${contactSettings.customerSupport || 'Add support contact'}</p><p>Contact details remain editable; none have been guessed.</p>` }
-};
 function openInfo(type, trigger) {
-  const info = infoPanels[type];
-  $('#info-kicker').textContent = info.kicker;
-  $('#info-title').innerHTML = info.title;
-  $('#info-body').innerHTML = info.body;
+  const about=type==='about';
+  $('#info-kicker').textContent=`${settings.brandName} / ${about?'ABOUT':'CONTACT'}`;
+  const title=$('#info-title');
+  title.replaceChildren(document.createTextNode(about?settings.aboutTitle1:settings.contactTitle1),document.createElement('br'),document.createTextNode(about?settings.aboutTitle2:settings.contactTitle2));
+  const body=$('#info-body');
+  body.replaceChildren();
+  const copy=about?settings.aboutCopy:settings.contactCopy;
+  for(const paragraph of copy.split(/\n\s*\n/).map(value=>value.trim()).filter(Boolean)){const p=document.createElement('p');p.textContent=paragraph;body.append(p);}
+  if(!about){
+    if(settings.contactEmail){const p=document.createElement('p'),link=document.createElement('a');link.href=`mailto:${settings.contactEmail}`;link.textContent=settings.contactEmail;p.append('Email: ',link);body.append(p);}
+    if(settings.instagram){const handle=settings.instagram.replace(/^@/,'');const p=document.createElement('p'),link=document.createElement('a');link.href=`https://instagram.com/${encodeURIComponent(handle)}`;link.target='_blank';link.rel='noreferrer';link.textContent=settings.instagram;p.append('Instagram: ',link);body.append(p);}
+  }
   focusBeforeDialog = trigger;
   infoDialog.showModal();
   document.body.classList.add('dialog-open');
@@ -320,17 +347,17 @@ function loadStored(key,fallback=[]){try{const value=JSON.parse(localStorage.get
 function saveStored(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
 function formatINR(value){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(value);}
 function escapeMarkup(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
-function inventoryFor(product,size){if(product.stockManagedInCloud)return product.availableSizes?.includes(size)?null:0;return (product.inventory||[]).find(item=>(typeof item==='string'?item:item.size)===size)?.stock??0;}
+function inventoryFor(product,size){return (product.inventory||[]).find(item=>(typeof item==='string'?item:item.size)===size)?.stock??0;}
 function isSizeAvailable(product,size){const stock=inventoryFor(product,size);return stock===null||stock>0;}
-function configurePurchasing(product){const options=$('#purchase-options'),note=$('#purchase-note'),selector=$('#size-select');const sizes=product.sizes||[];const hasStock=sizes.some(size=>isSizeAvailable(product,size));if(product.price==null||!sizes.length||!hasStock){options.hidden=true;note.textContent='Purchase setup is incomplete. Price, sizes and stock must be configured by the SIKKA store owner.';return;}note.textContent='';options.hidden=false;selector.replaceChildren();const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Choose a size';selector.append(placeholder);sizes.forEach(size=>{const stock=inventoryFor(product,size),option=document.createElement('option');option.value=String(size);option.textContent=`${size}${stock===null?' — available':stock>0?` — ${stock} left`:' — sold out'}`;option.disabled=!isSizeAvailable(product,size);selector.append(option);});$('#quantity-select').value='1';}
+function configurePurchasing(product){const options=$('#purchase-options'),note=$('#purchase-note'),selector=$('#size-select'),contact=$('#availability-button');const sizes=product.sizes||[];const hasStock=sizes.some(size=>isSizeAvailable(product,size));if(product.price==null||!sizes.length||!hasStock){options.hidden=true;contact.hidden=false;note.textContent='Product details are being finalized. Contact us for availability.';return;}note.textContent='';options.hidden=false;contact.hidden=true;selector.replaceChildren();const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Choose a size';selector.append(placeholder);sizes.forEach(size=>{const stock=inventoryFor(product,size),option=document.createElement('option');option.value=String(size);option.textContent=`${size}${stock===null?' — available':stock>0?` — ${stock} left`:' — sold out'}`;option.disabled=!isSizeAvailable(product,size);selector.append(option);});$('#quantity-select').value='1';}
 function renderBag(){const bag=loadStored(BAG_KEY),lines=$('#bag-lines');$('#bag-count').textContent=bag.reduce((sum,line)=>sum+line.quantity,0);$('#bag-heading-count').textContent=`(${bag.reduce((sum,line)=>sum+line.quantity,0)})`;let total=0;lines.innerHTML=bag.map((line,index)=>{const p=products.find(x=>x.id===line.id);if(!p||p.price==null)return '';total+=p.price*line.quantity;const stock=inventoryFor(p,line.size),max=stock===null?'':` max="${stock}"`;return `<article class="bag-line"><img src="${escapeMarkup(p.front)}" alt=""><div><strong>${escapeMarkup(p.name)}</strong><small>${escapeMarkup(line.size)} · ${formatINR(p.price)}</small><label class="sr-only" for="bag-quantity-${index}">Quantity for ${escapeMarkup(p.name)}</label><input id="bag-quantity-${index}" data-quantity="${index}" type="number" min="1"${max} value="${line.quantity}"><button type="button" data-remove="${index}">REMOVE</button></div><strong>${formatINR(p.price*line.quantity)}</strong></article>`;}).join('')||'<p class="muted">Your bag is waiting for its first piece.</p>';$('#bag-subtotal').textContent=total?formatINR(total):'—';lines.querySelectorAll('[data-remove]').forEach(button=>button.addEventListener('click',()=>{const items=loadStored(BAG_KEY);items.splice(Number(button.dataset.remove),1);saveStored(BAG_KEY,items);renderBag();}));lines.querySelectorAll('[data-quantity]').forEach(input=>input.addEventListener('change',()=>{const items=loadStored(BAG_KEY),line=items[Number(input.dataset.quantity)],p=products.find(x=>x.id===line.id),stock=inventoryFor(p,line.size);line.quantity=Math.max(1,stock===null?(Number(input.value)||1):Math.min(stock,Number(input.value)||1));saveStored(BAG_KEY,items);renderBag();}));}
-$('#add-to-bag').addEventListener('click',()=>{const product=products[detailIndex],size=$('#size-select').value,quantity=Number($('#quantity-select').value),available=inventoryFor(product,size);if(!size){$('#purchase-note').textContent='Choose a size before adding this piece.';return;}if(!Number.isSafeInteger(quantity)||quantity<1||quantity>99){$('#purchase-note').textContent='Enter a whole quantity between 1 and 99.';return;}if(available===0){$('#purchase-note').textContent='That size is unavailable.';return;}if(available!==null&&quantity>available){$('#purchase-note').textContent=`Only ${available} available in size ${size}.`;return;}const bag=loadStored(BAG_KEY),existing=bag.find(x=>x.id===product.id&&x.size===size);if(existing)existing.quantity=available===null?Math.min(99,existing.quantity+quantity):Math.min(available,existing.quantity+quantity);else bag.push({id:product.id,size,quantity});saveStored(BAG_KEY,bag);renderBag();trackStoreEvent('add_to_cart',{currency:'INR',value:product.price*quantity,items:[{item_id:product.id,item_name:product.name,item_variant:size,price:product.price,quantity}]});$('#purchase-note').textContent='Added to your bag.';});
+$('#add-to-bag').addEventListener('click',()=>{const product=products[detailIndex],size=$('#size-select').value,quantity=Number($('#quantity-select').value),available=inventoryFor(product,size);if(!size){$('#purchase-note').textContent='Choose a size before adding this piece.';return;}if(!Number.isSafeInteger(quantity)||quantity<1||quantity>99){$('#purchase-note').textContent='Enter a whole quantity between 1 and 99.';return;}if(available===0){$('#purchase-note').textContent='That size is unavailable.';return;}if(quantity>available){$('#purchase-note').textContent=`Only ${available} available in size ${size}.`;return;}const bag=loadStored(BAG_KEY),existing=bag.find(x=>x.id===product.id&&x.size===size);if(existing)existing.quantity=Math.min(available,existing.quantity+quantity);else bag.push({id:product.id,size,quantity});saveStored(BAG_KEY,bag);renderBag();$('#purchase-note').textContent='Added to your bag.';});
 $('#wishlist-toggle').addEventListener('click',()=>{const saved=loadStored(WISHLIST_KEY);if(saved.includes(products[detailIndex].id)){saveStored(WISHLIST_KEY,saved.filter(id=>id!==products[detailIndex].id));$('#wishlist-toggle').textContent='♡ SAVE TO WISHLIST';}else{saved.push(products[detailIndex].id);saveStored(WISHLIST_KEY,saved);$('#wishlist-toggle').textContent='♥ SAVED TO WISHLIST';}});
 const bagDialog=$('#bag-dialog');$('#bag-open').addEventListener('click',()=>{renderBag();focusBeforeDialog=document.activeElement;bagDialog.showModal();document.body.classList.add('dialog-open');$('[data-close-bag]').focus({preventScroll:true});});
 function closeBag(){if(!bagDialog.open)return;bagDialog.close();document.body.classList.remove('dialog-open');if(focusBeforeDialog?.isConnected)focusBeforeDialog.focus({preventScroll:true});}
 bagDialog.querySelectorAll('[data-close-bag]').forEach(button=>button.addEventListener('click',closeBag));bagDialog.addEventListener('cancel',event=>{event.preventDefault();closeBag();});
 
-function applyFilters(){const query=$('#product-search').value.trim().toLowerCase(),collection=$('#collection-filter').value;let visible=0;rackItems.forEach((item,index)=>{const p=products[index],matches=(!query||`${p.name} ${p.collection} ${p.category||''} ${p.description||''}`.toLowerCase().includes(query))&&(collection==='all'||p.collection===collection);item.element.hidden=!matches;if(matches)visible++;});$('#rack-count').textContent=String(visible).padStart(2,'0');let empty=$('#empty-rack');if(!empty){empty.hidden=visible!==0;empty.textContent=visible?'':"NO PIECES FOUND — CLEAR YOUR FILTERS";}if(activeIndex>=0&&rackItems[activeIndex]?.element.hidden)setActive(-1);}
+function applyFilters(){const query=$('#product-search').value.trim().toLowerCase(),collection=$('#collection-filter').value;let visible=0;rackItems.forEach((item,index)=>{const p=products[index],matches=(!query||`${p.name} ${p.collection} ${p.category||''} ${p.description||''}`.toLowerCase().includes(query))&&(collection==='all'||p.collection===collection);item.element.hidden=!matches;if(matches)visible++;});$('#rack-count').textContent=String(visible).padStart(2,'0');const empty=$('#empty-rack');empty.hidden=visible!==0;empty.textContent=visible?'':'NO PIECES FOUND — CLEAR YOUR FILTERS';if(activeIndex>=0&&rackItems[activeIndex]?.element.hidden)setActive(-1);}
 function fillCollections(){const select=$('#collection-filter'),values=[...new Set(products.map(p=>p.collection).filter(Boolean))];select.replaceChildren();const all=document.createElement('option');all.value='all';all.textContent='All pieces';select.append(all);values.forEach(value=>{const option=document.createElement('option');option.value=value;option.textContent=value;select.append(option);});}
 $('#product-search').addEventListener('input',applyFilters);$('#collection-filter').addEventListener('change',applyFilters);$('#clear-filters').addEventListener('click',()=>{$('#product-search').value='';$('#collection-filter').value='all';applyFilters();});
 
@@ -352,5 +379,7 @@ detailDialog.addEventListener('touchend', event => {
   pointerStart = null;
 }, { passive:true });
 
-async function initializeStorefront(){const status=$('#catalogue-status');try{if(firebaseConfigured){products=[];if(!firebaseReady)throw firebaseInitializationError||new Error('Firebase SDK is unavailable.');const rows=await getPublishedProducts();products=(rows||[]).map(product=>({...product,stockManagedInCloud:true,inventory:[]}));if(!products.length){status.textContent='No published products are available yet.';status.hidden=false;}}else{const response=await fetch('/api/products');if(response.ok){const rows=await response.json();if(rows.length)products=rows.map(product=>({...product,price:product.price==null?null:product.price/100,mrp:product.mrp==null?null:product.mrp/100,rotationDirection:product.rotationDirection||-1}));}}}catch(error){console.error('SIKKA catalogue connection failed:',error);if(firebaseConfigured){products=[];status.textContent='The SIKKA collection is temporarily unavailable.';status.hidden=false;}}buildRack();fillCollections();applyFilters();renderBag();}
+function initializeStorefront(){buildRack();fillCollections();applyFilters();renderBag();}
 initializeStorefront();
+
+window.addEventListener('storage',event=>{if(event.key===STORE_DATA_KEY)location.reload();});

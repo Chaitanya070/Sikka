@@ -1,29 +1,238 @@
-import { archiveStudioProduct, currentStudioUser, firebaseConfigured, firebaseReady, listStudioProducts, provisionFirstOwner, saveStudioProduct, signInStudio, signOutStudio, studioOverview, uploadStudioImage } from './firebase-client.js';
-const $=(selector,root=document)=>root.querySelector(selector);
-const app={products:[],activeView:'overview',editing:null,pending:{},setupNeeded:false};
-const form=$('#product-form'),dialog=$('#product-dialog');
-function toast(message){const el=$('#toast');el.textContent=message;el.classList.add('visible');setTimeout(()=>el.classList.remove('visible'),2800);}
-async function api(path,options={}){const response=await fetch(path,{credentials:'same-origin',...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});const data=await response.json().catch(()=>({error:'Unexpected server response.'}));if(!response.ok)throw new Error(data.error||`Request failed (${response.status}).`);return data;}
-async function start(){if(firebaseConfigured){$('#setup-code-wrap').hidden=true;$('.security-note').textContent='Sign in with the verified Firebase account assigned to SIKKA Studio.';if(!firebaseReady){$('#auth-message').textContent='Firebase could not load. Check the connection and Firebase SDK access.';$('#auth-submit').disabled=true;return;}const user=await currentStudioUser();if(user){const claims=await user.getIdTokenResult();if(claims.claims.admin===true)showDashboard({email:user.email});}return;}const status=await api('/api/admin/setup');app.setupNeeded=status.needed;if(status.needed){$('#auth-title').textContent='Create the store owner';$('#auth-copy').textContent='This one-time setup code appears in the server terminal.';$('#auth-submit').innerHTML='CREATE OWNER <span>↗</span>';$('#setup-code-wrap').hidden=false;$('#auth-form [name="password"]').autocomplete='new-password';}else{const me=await api('/api/admin/me').catch(()=>null);if(me?.email)showDashboard(me);}}
-function showDashboard(me){$('#auth-card').hidden=true;$('#dashboard').hidden=false;$('#admin-email').textContent=me.email;$('.notice-bar').textContent=firebaseConfigured?'Product and inventory records use Firebase. Checkout and payment processing are not configured.':'Product data and inventory are stored locally. Checkout and payment processing are not enabled.';loadOverview();loadProducts();}
-$('#auth-form').addEventListener('submit',async event=>{event.preventDefault();const values=Object.fromEntries(new FormData(event.currentTarget));const message=$('#auth-message');message.textContent='';try{if(firebaseConfigured){const credential=await signInStudio(values.email,values.password);let token=await credential.user.getIdTokenResult();if(token.claims.admin!==true){await provisionFirstOwner();await credential.user.getIdToken(true);token=await credential.user.getIdTokenResult();}if(token.claims.admin!==true)throw new Error('This account does not have SIKKA Studio access.');showDashboard({email:credential.user.email});}else{const path=app.setupNeeded?'/api/admin/setup':'/api/admin/login';const result=await api(path,{method:'POST',body:JSON.stringify(values)});showDashboard(result);}toast('Secure session started.');}catch(error){message.textContent=error.message;if(firebaseConfigured)await signOutStudio().catch(()=>{});}});
-$('#logout-button').addEventListener('click',async()=>{if(firebaseConfigured)await signOutStudio().catch(()=>{});else await api('/api/admin/logout',{method:'POST',body:'{}'}).catch(()=>{});location.reload();});
-async function loadOverview(){try{const result=firebaseConfigured?await studioOverview():await api('/api/admin/overview');$('#metric-total').textContent=result.totalProducts;$('#metric-published').textContent=result.publishedProducts;$('#metric-orders').textContent=String(result.orders??0);$('#metric-revenue').textContent=result.revenue==null?'—':`₹${(result.revenue/100).toLocaleString('en-IN')}`;$('#activity-list').innerHTML=result.activity.length?result.activity.map(x=>`<div class="activity-row">${escapeHtml(x.action.replaceAll('_',' '))}: ${escapeHtml(x.item)}<small>${new Date(x.created_at).toLocaleString()}</small></div>`).join(''):'<p class="muted">No administration activity yet.</p>';}catch(error){toast(error.message);}}
-async function loadProducts(){try{app.products=firebaseConfigured?await listStudioProducts():await api('/api/admin/products');renderProducts();renderPreview();}catch(error){toast(error.message);}}
-function escapeHtml(text){return String(text??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
-function filteredProducts(){const query=($('#product-search')?.value||'').trim().toLowerCase(),status=$('#status-filter')?.value||'all';return app.products.filter(p=>(status==='all'||p.status===status)&&(!query||`${p.name} ${p.sku} ${p.collection}`.toLowerCase().includes(query)));}
-function productRow(p){const price=p.price==null?'Price not set':`₹${(p.price/100).toLocaleString('en-IN')}`;return `<article class="product-row"><img src="${escapeHtml(p.front)}" alt=""><div><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.collection||'No collection')} · SKU ${escapeHtml(p.sku||'not set')}</small></div><span class="product-price">${price}</span><span class="status-pill ${p.status}">${p.status}</span><div class="row-actions"><button data-edit="${escapeHtml(p.id)}">Edit</button>${p.status==='archived'?'':`<button data-archive="${escapeHtml(p.id)}">Archive</button>`}</div></article>`;}
-function renderProducts(){const html=filteredProducts().map(productRow).join('')||'<p class="muted">No products match these filters.</p>';$('#overview-products').innerHTML=app.products.slice(0,5).map(productRow).join('')||'<p class="muted">Your product library is empty.</p>';$('#products-table').innerHTML=html;document.querySelectorAll('[data-edit]').forEach(button=>button.addEventListener('click',()=>openForm(app.products.find(p=>p.id===button.dataset.edit))));document.querySelectorAll('[data-archive]').forEach(button=>button.addEventListener('click',()=>archive(button.dataset.archive)));}
-function setField(name,value){const field=form.elements.namedItem(name);if(field)field.value=value??'';}
-function openForm(product=null){app.editing=product;app.pending={};form.reset();$('#form-title').textContent=product?'Edit product':'Add product';$('#product-message').textContent='';$('#archive-product').hidden=!product;setField('id',product?.id||'');setField('name',product?.name||'');setField('slug',product?.slug||'');setField('collection',product?.collection||'First Edition');setField('category',product?.category||'Oversized T-shirt');setField('description',product?.description||'');setField('sku',product?.sku||'');setField('status',product?.status||'draft');setField('price',product?.price==null?'':Math.round(product.price/100));setField('mrp',product?.mrp==null?'':Math.round(product.mrp/100));setField('badge',product?.badge||'');setField('sizes',(product?.sizes||[]).join(', '));setField('stock',(product?.inventory||[]).map(v=>v.stock??0).join(', '));setField('rotationDirection',product?.rotationDirection||-1);setField('scale',product?.alignment?.scale??1);setField('offsetX',product?.alignment?.offsetX??0);setField('offsetY',product?.alignment?.offsetY??0);for(const key of ['front','side']){$(`#${key}-preview`).src=product?.[key]||'';$(`#${key}-meta`).textContent=product?.[key]?'Current image · select to replace':'No image selected';form.elements.namedItem(`${key}File`).value='';}dialog.showModal();}
-document.querySelectorAll('[data-new-product]').forEach(button=>button.addEventListener('click',()=>openForm()));
-$('#cancel-product').addEventListener('click',()=>dialog.close());$('#close-product').addEventListener('click',()=>dialog.close());
-for(const key of ['front','side'])form.elements.namedItem(`${key}File`).addEventListener('change',event=>{const file=event.target.files[0];if(!file)return;if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024*1024){event.target.value='';$('#product-message').textContent='Choose a PNG, JPEG or WebP image under 8 MB.';return;}app.pending[key]=file;const url=URL.createObjectURL(file);$(`#${key}-preview`).src=url;$(`#${key}-meta`).textContent=`${file.name} · ${(file.size/1024/1024).toFixed(2)} MB`;});
-async function upload(file){const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('The image could not be read.'));reader.readAsDataURL(file);});return (await api('/api/admin/upload',{method:'POST',body:JSON.stringify({data})})).path;}
-form.addEventListener('submit',async event=>{event.preventDefault();const message=$('#product-message');message.textContent='Saving…';try{const old=app.editing||{},values=Object.fromEntries(new FormData(form)),id=old.id||crypto.randomUUID();let front=old.frontPath||old.front||'',side=old.sidePath||old.side||'';if(app.pending.front)front=firebaseConfigured?await uploadStudioImage(app.pending.front,id,'front',progress=>$('#front-meta').textContent=`Uploading · ${Math.round(progress*100)}%`):await upload(app.pending.front);if(app.pending.side)side=firebaseConfigured?await uploadStudioImage(app.pending.side,id,'side',progress=>$('#side-meta').textContent=`Uploading · ${Math.round(progress*100)}%`):await upload(app.pending.side);const sizes=values.sizes.split(',').map(x=>x.trim()).filter(Boolean);const stocks=values.stock.split(',').map(x=>Number(x.trim())).filter(Number.isFinite);const inventory=sizes.map((size,index)=>({size,stock:Math.max(0,stocks[index]||0)}));const payload={id,name:values.name,slug:values.slug||values.name.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''),collection:values.collection,category:values.category,description:values.description,sku:values.sku,status:values.status,price:values.price===''?null:Math.round(Number(values.price)*100),mrp:values.mrp===''?null:Math.round(Number(values.mrp)*100),badge:values.badge,sizes,inventory,front,side,rotationDirection:Number(values.rotationDirection),alignment:{scale:Number(values.scale)||1,offsetX:Number(values.offsetX)||0,offsetY:Number(values.offsetY)||0}};if(!front||!side)throw new Error('A front view and a side view are required.');let result;if(firebaseConfigured)result=await saveStudioProduct(payload);else result=await api(old.id?`/api/admin/products/${encodeURIComponent(old.id)}`:'/api/admin/products',{method:old.id?'PUT':'POST',body:JSON.stringify(payload)});dialog.close();toast('Product saved.');await loadProducts();if(result.status==='published')toast('Product saved and published to the storefront.');}catch(error){message.textContent=error.message;}});
-async function archive(id){if(!confirm('Archive this product? It will be hidden from the storefront but retained in the catalogue.'))return;try{if(firebaseConfigured)await archiveStudioProduct(id);else await api(`/api/admin/products/${encodeURIComponent(id)}`,{method:'DELETE',body:'{}'});toast('Product archived.');await loadProducts();}catch(error){toast(error.message);}}
-$('#archive-product').addEventListener('click',async()=>{if(app.editing)await archive(app.editing.id);dialog.close();});
-$('#product-search').addEventListener('input',renderProducts);$('#status-filter').addEventListener('change',renderProducts);
-document.querySelectorAll('.nav-item').forEach(button=>button.addEventListener('click',()=>{app.activeView=button.dataset.view;document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===button));document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!==`view-${app.activeView}`);$('#page-title').textContent=button.textContent.trim();if(app.activeView==='rack')renderPreview();}));
-function renderPreview(){const root=$('#rack-preview');if(!root)return;root.innerHTML=app.products.filter(p=>p.status==='published').map(p=>`<article class="preview-card"><img src="${escapeHtml(p.side)}" alt="${escapeHtml(p.name)} side view"><strong>${escapeHtml(p.name)}</strong><button data-front-preview="${escapeHtml(p.id)}">Show front</button></article>`).join('')||'<p class="muted">Publish a product to see it here.</p>';root.querySelectorAll('[data-front-preview]').forEach(button=>button.addEventListener('click',()=>{const p=app.products.find(x=>x.id===button.dataset.frontPreview);const img=button.closest('.preview-card').querySelector('img');img.src=img.src.endsWith(p.front)?p.side:p.front;button.textContent=button.textContent==='Show front'?'Show side':'Show front';}));}
-start().catch(error=>{$('#auth-message').textContent=error.message;});
+import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS, loadStoreData, saveStoreData } from './store-data.js';
+
+const $ = (selector, root=document) => root.querySelector(selector);
+const data = loadStoreData();
+const app = { products:data.products, settings:data.settings, activeView:'overview', editing:null, pending:{} };
+const form = $('#product-form');
+const dialog = $('#product-dialog');
+const settingsForm = $('#settings-form');
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
+
+function toast(message) {
+  const el = $('#toast');
+  el.textContent = message;
+  el.classList.add('visible');
+  setTimeout(() => el.classList.remove('visible'), 3000);
+}
+
+function persist(message='Changes saved in this browser.') {
+  const ok = saveStoreData(app);
+  if (ok) toast(message);
+  else toast('Browser storage is full. Export your content or use smaller product images.');
+  return ok;
+}
+
+function money(value) {
+  return value == null ? 'Price not set' : new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(value);
+}
+
+function renderProducts() {
+  const query = ($('#product-search').value || '').trim().toLowerCase();
+  const status = $('#status-filter').value;
+  const matches = app.products.filter(p => (status==='all' || p.status===status) && (!query || `${p.name} ${p.sku} ${p.collection}`.toLowerCase().includes(query)));
+  const rows = list => list.map(p => `<article class="product-row"><img src="${escapeHtml(p.front)}" alt=""><div><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.collection||'No collection')} · SKU ${escapeHtml(p.sku||'not set')}</small></div><span class="product-price">${money(p.price)}</span><span class="status-pill ${escapeHtml(p.status)}">${escapeHtml(p.status)}</span><div class="row-actions"><button type="button" data-move="-1" data-id="${escapeHtml(p.id)}" aria-label="Move ${escapeHtml(p.name)} earlier">↑</button><button type="button" data-move="1" data-id="${escapeHtml(p.id)}" aria-label="Move ${escapeHtml(p.name)} later">↓</button><button type="button" data-edit="${escapeHtml(p.id)}">Edit</button>${p.status==='archived'?'':`<button type="button" data-archive="${escapeHtml(p.id)}">Archive</button>`}</div></article>`).join('');
+  $('#overview-products').innerHTML = rows(app.products.slice(0,5)) || '<p class="muted">Your product library is empty.</p>';
+  $('#products-table').innerHTML = rows(matches) || '<p class="muted">No products match these filters.</p>';
+  document.querySelectorAll('[data-edit]').forEach(button => button.addEventListener('click', () => openProduct(app.products.find(p=>p.id===button.dataset.edit))));
+  document.querySelectorAll('[data-archive]').forEach(button => button.addEventListener('click', () => archiveProduct(button.dataset.archive)));
+  document.querySelectorAll('[data-move]').forEach(button => button.addEventListener('click', () => moveProduct(button.dataset.id,Number(button.dataset.move))));
+  $('#metric-total').textContent = app.products.filter(p=>p.status!=='archived').length;
+  $('#metric-published').textContent = app.products.filter(p=>p.status==='published').length;
+  $('#metric-priced').textContent = app.products.filter(p=>p.status==='published' && p.price!=null).length;
+  $('#metric-setup').textContent = app.products.filter(p=>p.status==='published' && (p.price==null || !p.sizes?.length || !p.sizes.some(size=>(p.inventory||[]).some(row=>row.size===size && row.stock>0)))).length;
+}
+
+function setField(name, value) {
+  const field = form.elements.namedItem(name);
+  if (field) field.value = value ?? '';
+}
+
+function openProduct(product=null) {
+  app.editing = product;
+  app.pending = {};
+  form.reset();
+  $('#form-title').textContent = product ? 'Edit product' : 'Add product';
+  $('#product-message').textContent = '';
+  $('#archive-product').hidden = !product;
+  setField('id',product?.id||'');
+  setField('name',product?.name||'');
+  setField('collection',product?.collection||app.settings.edition||'First Edition');
+  setField('category',product?.category||'Oversized T-shirt');
+  setField('sku',product?.sku||'');
+  setField('status',product?.status||'published');
+  setField('price',product?.price??'');
+  setField('mrp',product?.mrp??'');
+  setField('badge',product?.badge||'');
+  setField('description',product?.description||'');
+  setField('sizes',(product?.sizes||[]).join(', '));
+  setField('stock',(product?.inventory||[]).map(row=>row.stock??0).join(', '));
+  setField('rotationDirection',product?.rotationDirection??-1);
+  setField('scale',product?.alignment?.scale??1);
+  setField('offsetX',product?.alignment?.offsetX??0);
+  setField('offsetY',product?.alignment?.offsetY??0);
+  for (const key of ['front','side']) {
+    $(`#${key}-preview`).src = product?.[key] || '';
+    $(`#${key}-meta`).textContent = product?.[key] ? 'Current image · choose to replace' : 'Choose an image';
+    form.elements.namedItem(`${key}File`).value = '';
+  }
+  dialog.showModal();
+}
+
+async function optimizeImage(file) {
+  const bitmap = await createImageBitmap(file);
+  const maxSide = 1100;
+  const ratio = Math.min(1,maxSide/Math.max(bitmap.width,bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1,Math.round(bitmap.width*ratio));
+  canvas.height = Math.max(1,Math.round(bitmap.height*ratio));
+  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+  bitmap.close();
+  const value = canvas.toDataURL('image/webp',0.82);
+  if (value.length > 1_500_000) throw new Error('This image is too large for browser preview storage. Choose a smaller image.');
+  return value;
+}
+
+for (const key of ['front','side']) {
+  form.elements.namedItem(`${key}File`).addEventListener('change', async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 8*1024*1024) {
+      event.target.value = '';
+      $('#product-message').textContent = 'Choose a PNG, JPEG or WebP image under 8 MB.';
+      return;
+    }
+    try {
+      app.pending[key] = await optimizeImage(file);
+      $(`#${key}-preview`).src = app.pending[key];
+      $(`#${key}-meta`).textContent = `${file.name} · optimized for this browser`;
+    } catch (error) {
+      event.target.value = '';
+      $('#product-message').textContent = error.message || 'This browser could not prepare the image.';
+    }
+  });
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const message = $('#product-message');
+  message.textContent = '';
+  const values = Object.fromEntries(new FormData(form));
+  const old = app.editing || {};
+  const name = values.name.trim();
+  const price = values.price==='' ? null : Number(values.price);
+  const mrp = values.mrp==='' ? null : Number(values.mrp);
+  const sizes = [...new Set(values.sizes.split(',').map(x=>x.trim()).filter(Boolean))];
+  const stockNumbers = values.stock.split(',').map(x=>x.trim()===''?0:Number(x.trim()));
+  if (!name) { message.textContent='Add a product name.'; return; }
+  if ((price!==null && (!Number.isFinite(price)||price<0)) || (mrp!==null && (!Number.isFinite(mrp)||mrp<0))) { message.textContent='Enter valid non-negative INR prices.'; return; }
+  if (mrp!==null && price!==null && mrp<price) { message.textContent='MRP cannot be lower than the selling price.'; return; }
+  if (sizes.length>20 || sizes.some(size=>size.length>24) || stockNumbers.some(stock=>!Number.isSafeInteger(stock)||stock<0)) { message.textContent='Check the size list and use a non-negative whole stock count for each size.'; return; }
+  if (!old.front && !app.pending.front || !old.side && !app.pending.side) { message.textContent='Add both a front and side product view.'; return; }
+  const slug = values.name.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  if (app.products.some(p=>p.id!==old.id && p.slug===slug)) { message.textContent='That product name creates a duplicate URL slug.'; return; }
+  const sku=values.sku.trim().toUpperCase();
+  if (sku && app.products.some(p=>p.id!==old.id && (p.sku||'').toUpperCase()===sku)) { message.textContent='That SKU is already assigned to another product.'; return; }
+  const inventory = sizes.map((size,index)=>({size,stock:stockNumbers[index]??0}));
+  const next = {
+    ...old,
+    id:old.id||`sikka-${crypto.randomUUID()}`,
+    name,slug,collection:values.collection.trim(),category:values.category.trim(),sku,
+    status:['published','draft','archived'].includes(values.status)?values.status:'draft',
+    price,mrp,badge:values.badge.trim(),description:values.description.trim(),sizes,inventory,
+    front:app.pending.front||old.front,side:app.pending.side||old.side,
+    rotationDirection:Number(values.rotationDirection)<0?-1:1,
+    alignment:{scale:Math.min(1.4,Math.max(.6,Number(values.scale)||1)),offsetX:Math.min(80,Math.max(-80,Number(values.offsetX)||0)),offsetY:Math.min(80,Math.max(-80,Number(values.offsetY)||0))}
+  };
+  const index = app.products.findIndex(p=>p.id===old.id);
+  if (index<0) app.products.push(next); else app.products[index]=next;
+  if (!persist('Product saved.')) return;
+  dialog.close();
+  renderProducts();
+});
+
+function archiveProduct(id) {
+  if (!confirm('Archive this product? It will no longer show on the storefront.')) return false;
+  const item=app.products.find(p=>p.id===id);
+  if (!item) return false;
+  item.status='archived';
+  if(!persist('Product archived.'))return false;
+  renderProducts();
+  return true;
+}
+
+function moveProduct(id,step) {
+  const from=app.products.findIndex(product=>product.id===id),to=from+step;
+  if(from<0||to<0||to>=app.products.length)return;
+  [app.products[from],app.products[to]]=[app.products[to],app.products[from]];
+  if(persist('Product order updated.'))renderProducts();
+}
+
+function fillSettings() {
+  for (const [key,value] of Object.entries(app.settings)) {
+    const field=settingsForm.elements.namedItem(key);
+    if (field) field.value=value;
+  }
+}
+
+settingsForm.addEventListener('submit', event => {
+  event.preventDefault();
+  app.settings={...DEFAULT_SETTINGS,...app.settings,...Object.fromEntries(new FormData(settingsForm))};
+  if (app.settings.instagram && !app.settings.instagram.startsWith('@')) app.settings.instagram=`@${app.settings.instagram.replace(/^https?:\/\/www\.instagram\.com\//,'').replaceAll('/','')}`;
+  if (persist('Storefront updated. Open the store to see your changes.')) fillSettings();
+});
+
+function exportContent() {
+  const blob=new Blob([JSON.stringify({version:1,products:app.products,settings:app.settings},null,2)],{type:'application/json'});
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(blob);
+  link.download='sikka-showcase-content.json';
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+
+$('#export-data').addEventListener('click',exportContent);
+$('#import-data').addEventListener('change',async event=>{
+  const file=event.target.files[0];
+  if (!file) return;
+  try {
+    if (file.size>10*1024*1024) throw new Error('Choose a content file under 10 MB.');
+    const imported=JSON.parse(await file.text());
+    if (!Array.isArray(imported.products)||!imported.settings||typeof imported.settings!=='object') throw new Error('This file does not contain SIKKA showcase content.');
+    app.products=imported.products;
+    app.settings={...DEFAULT_SETTINGS,...imported.settings};
+    if (persist('Showcase content imported.')) { renderProducts(); fillSettings(); }
+  } catch (error) { toast(error.message||'Could not import this content file.'); }
+  event.target.value='';
+});
+
+$('#reset-data').addEventListener('click',()=>{
+  if (!confirm('Reset products and storefront settings to the original SIKKA showcase? This replaces the changes saved in this browser.')) return;
+  app.products=structuredClone(DEFAULT_PRODUCTS);
+  app.settings={...DEFAULT_SETTINGS};
+  if (persist('Starter showcase restored.')) { renderProducts(); fillSettings(); }
+});
+
+function setView(name) {
+  document.querySelectorAll('.nav-item').forEach(button=>button.classList.toggle('active',button.dataset.view===name));
+  document.querySelectorAll('.view').forEach(view=>view.hidden=view.id!==`view-${name}`);
+  $('#page-title').textContent={overview:'Overview',products:'Products',storefront:'Storefront'}[name]||'Overview';
+}
+
+document.querySelectorAll('.nav-item').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.view)));
+document.querySelectorAll('[data-go]').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.go)));
+document.querySelectorAll('[data-new-product]').forEach(button=>button.addEventListener('click',()=>openProduct()));
+$('#product-search').addEventListener('input',renderProducts);
+$('#status-filter').addEventListener('change',renderProducts);
+$('#cancel-product').addEventListener('click',()=>dialog.close());
+$('#close-product').addEventListener('click',()=>dialog.close());
+$('#archive-product').addEventListener('click',()=>{if(app.editing&&archiveProduct(app.editing.id))dialog.close();});
+
+fillSettings();
+renderProducts();
+
+window.addEventListener('storage',event=>{
+  if (event.key==='sikka-showcase-v1') location.reload();
+});

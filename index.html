@@ -19,12 +19,12 @@
 
     <main id="top">
       <section class="intro" aria-labelledby="intro-title">
-        <p class="eyebrow"><span class="live-dot"></span> INDEPENDENT STREETWEAR · INDIA</p>
+        <p class="eyebrow"><span class="live-dot"></span> <span id="hero-eyebrow">INDEPENDENT STREETWEAR · INDIA</span></p>
         <h1 id="intro-title">Wear your <em>identity.</em></h1>
         <div class="intro-foot">
-          <p>Culture in every thread.<br>Character in every detail.</p>
+          <p><span id="intro-line-one">Culture in every thread.</span><br><span id="intro-line-two">Character in every detail.</span></p>
           <p class="instruction"><span class="desktop-hint">HOVER TO TURN&nbsp; · &nbsp;CLICK TO EXPLORE</span><span class="mobile-hint">SWIPE TO BROWSE&nbsp; · &nbsp;TAP TWICE TO VIEW</span></p>
-          <p class="edition">THE FIRST EDITION <span>— NO. 01</span></p>
+          <p class="edition"><span id="edition-name">THE FIRST EDITION</span> <span id="edition-number">— NO. 01</span></p>
         </div>
       </section>
 
@@ -40,7 +40,6 @@
         </div>
         <div class="rack" id="rack" role="group" aria-label="Collection garments"></div>
         <p class="empty-rack" id="empty-rack" hidden></p>
-        <p class="catalogue-status" id="catalogue-status" role="status" hidden></p>
         <div class="product-caption" id="product-caption" aria-live="polite">
           <span class="caption-rule"></span>
           <div><p class="caption-collection" id="caption-collection">FIRST EDITION</p><p class="caption-name" id="caption-name">Choose a piece</p></div>
@@ -49,7 +48,7 @@
         </div>
         <p class="rack-note"><span>01</span> — <span id="rack-count">05</span> &nbsp; PIECES ON THE RAIL</p>
       </section>
-      <div class="page-bottom"><span>MADE TO BE WORN YOUR WAY</span><span>SCROLL / EXPLORE</span><span>EST. IN INDIA&nbsp; ✳</span></div>
+      <div class="page-bottom"><span id="footer-left">MADE TO BE WORN YOUR WAY</span><span id="footer-center">SCROLL / EXPLORE</span><span><span id="footer-right">EST. IN INDIA ✳</span> · <a class="studio-link" href="/admin.html">STUDIO</a></span></div>
     </main>
   </div>
 
@@ -71,14 +70,14 @@
         <p class="detail-description" id="detail-description"></p>
         <div class="purchase-options" id="purchase-options" hidden><label for="size-select">SELECT SIZE</label><select id="size-select" aria-label="Select a size"></select><label for="quantity-select">QUANTITY</label><input id="quantity-select" type="number" min="1" value="1"><button class="availability-button" id="add-to-bag" type="button">ADD TO BAG <span>+</span></button><button class="wishlist-button" id="wishlist-toggle" type="button">♡ SAVE TO WISHLIST</button></div>
         <p class="purchase-note" id="purchase-note"></p>
-        <button class="availability-button" id="availability-button" type="button">SEE AVAILABILITY <span>↗</span></button>
+      <button class="availability-button" id="availability-button" type="button">CONTACT FOR DETAILS <span>↗</span></button>
         <div class="availability-message" id="availability-message" hidden></div>
       </div>
       <button class="detail-arrow detail-next" type="button" aria-label="Next product">→</button>
     </div>
   </dialog>
 
-  <dialog class="bag-dialog" id="bag-dialog" aria-labelledby="bag-title"><div class="bag-backdrop" data-close-bag></div><section class="bag-panel"><button class="close-button" type="button" data-close-bag aria-label="Close shopping bag">CLOSE <span>×</span></button><p class="eyebrow">SIKKA / YOUR SELECTION</p><h2 id="bag-title">The bag <small id="bag-heading-count">(0)</small></h2><div id="bag-lines"></div><div class="bag-summary"><div><span>SUBTOTAL</span><strong id="bag-subtotal">—</strong></div><p>Shipping and taxes are shown only after store settings are configured.</p><button type="button" id="checkout-disabled" disabled>CHECKOUT NOT CONFIGURED</button></div></section></dialog>
+  <dialog class="bag-dialog" id="bag-dialog" aria-labelledby="bag-title"><div class="bag-backdrop" data-close-bag></div><section class="bag-panel"><button class="close-button" type="button" data-close-bag aria-label="Close shopping bag">CLOSE <span>×</span></button><p class="eyebrow">SIKKA / YOUR SELECTION</p><h2 id="bag-title">The bag <small id="bag-heading-count">(0)</small></h2><div id="bag-lines"></div><div class="bag-summary"><div><span>SUBTOTAL</span><strong id="bag-subtotal">—</strong></div><p id="shipping-note">Shipping and taxes are shown only after store settings are configured.</p><button type="button" id="checkout-disabled" disabled>PREVIEW · CHECKOUT NOT CONNECTED</button></div></section></dialog>
 
   <dialog class="info-dialog" id="info-dialog" aria-labelledby="info-title">
     <div class="info-backdrop" data-close-info></div>
@@ -89,9 +88,5 @@
       <div id="info-body" class="info-body"></div>
     </section>
   </dialog>
-  <aside class="analytics-consent" id="analytics-consent" aria-label="Analytics preferences" hidden>
-    <div><strong>Help us improve the SIKKA experience</strong><p>Allow anonymous product usage analytics? No account or contact details are sent.</p></div>
-    <div class="analytics-consent-actions"><button id="analytics-decline" type="button">NO THANKS</button><button id="analytics-allow" type="button">ALLOW</button></div>
-  </aside>
 </body>
 </html>
