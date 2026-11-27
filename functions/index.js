@@ -9,7 +9,7 @@ import { setGlobalOptions } from 'firebase-functions/v2';
 initializeApp();
 setGlobalOptions({ region: 'asia-south1', maxInstances: 10 });
 const db = getFirestore();
-const ownerEmail = defineString('SIKKA_OWNER_EMAIL');
+const ownerEmails = defineString('SIKKA_OWNER_EMAILS');
 
 function requireAdmin(request) {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in to the studio.');
@@ -74,22 +74,29 @@ function validateProduct(value) {
 export const bootstrapFirstOwner = onCall(async request => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in with the owner account first.');
   const email = String(request.auth.token.email || '').trim().toLowerCase();
-  if (!request.auth.token.email_verified || !email || email !== ownerEmail.value().trim().toLowerCase()) {
-    throw new HttpsError('permission-denied', 'The verified account does not match the configured first-owner email.');
+  const allowedOwnerEmails = new Set(ownerEmails.value().split(',').map(value => value.trim().toLowerCase()).filter(Boolean));
+  if (!request.auth.token.email_verified || !email || !allowedOwnerEmails.has(email)) {
+    throw new HttpsError('permission-denied', 'The verified account is not in the configured SIKKA owner allowlist.');
   }
   const bootstrapRef = db.doc('systemSettings/adminBootstrap');
+  const profileRef = db.doc(`adminProfiles/${request.auth.uid}`);
   await db.runTransaction(async transaction => {
     const [state, profile] = await Promise.all([
-      transaction.get(bootstrapRef), transaction.get(db.doc(`adminProfiles/${request.auth.uid}`)),
+      transaction.get(bootstrapRef), transaction.get(profileRef),
     ]);
-    if (state.exists && state.data().completed === true && !profile.exists) {
-      throw new HttpsError('already-exists', 'First-owner provisioning has already been completed.');
+    if (profile.exists && profile.data().active !== true) {
+      throw new HttpsError('permission-denied', 'This SIKKA owner profile is inactive.');
     }
-    if (state.exists && state.data().ownerUid !== request.auth.uid) {
-      throw new HttpsError('already-exists', 'A different first owner is already provisioned.');
-    }
-    transaction.set(bootstrapRef, { completed: true, ownerUid: request.auth.uid, updatedAt: FieldValue.serverTimestamp() });
-    transaction.set(db.doc(`adminProfiles/${request.auth.uid}`), { uid: request.auth.uid, email, role: 'owner', active: true, updatedAt: FieldValue.serverTimestamp() });
+    const stateData = state.exists ? state.data() : {};
+    const ownerUids = [...new Set([...(Array.isArray(stateData.ownerUids) ? stateData.ownerUids : []), ...(stateData.ownerUid ? [stateData.ownerUid] : [])])];
+    if (!ownerUids.includes(request.auth.uid)) ownerUids.push(request.auth.uid);
+    transaction.set(bootstrapRef, {
+      completed: true, ownerUid: ownerUids[0], ownerUids, updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    transaction.set(profileRef, {
+      uid: request.auth.uid, email, role: 'owner', active: true,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
   });
   const user = await getAuth().getUser(request.auth.uid);
   await getAuth().setCustomUserClaims(request.auth.uid, { ...user.customClaims, admin: true, role: 'owner' });
