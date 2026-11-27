@@ -1,0 +1,29 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedInAdmin() { return request.auth != null && request.auth.token.admin == true; }
+    function validImage() {
+      return request.resource != null && request.resource.size < 8 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+    // Public product photos are separated from drafts and private customer media.
+    match /public/products/{productId}/{view}/{fileName} {
+      allow read: if true;
+      allow write: if false; // A privileged callable validates image bytes before publishing.
+    }
+    match /product-drafts/{productId}/{view}/{fileName} {
+      allow read: if signedInAdmin();
+      allow create, update: if signedInAdmin() && view in ['front', 'side'] && validImage();
+      allow delete: if signedInAdmin();
+    }
+    match /private/users/{uid}/{fileName} {
+      allow read, write: if request.auth != null && request.auth.uid == uid
+        && (request.resource == null || validImage());
+    }
+    match /private/returns/{uid}/{fileName} {
+      allow read, write: if request.auth != null && request.auth.uid == uid
+        && (request.resource == null || validImage());
+    }
+    match /{path=**} { allow read, write: if false; }
+  }
+}

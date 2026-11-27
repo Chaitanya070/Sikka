@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Assumed model: products/{id} contains bounded public display data, price in paise,
+    // status, front/side Storage paths, size options, and rack alignment. Exact counts live
+    // under products/{id}/inventory/{variantId}. Customers/{uid}, carts/{uid}, and
+    // wishlists/{uid} are owner-scoped. Orders and admin/audit records are server-written.
+    function signedIn() { return request.auth != null; }
+    function owns(uid) { return signedIn() && request.auth.uid == uid; }
+    function admin() { return signedIn() && request.auth.token.admin == true; }
+    function validProfile(data) {
+      return data.keys().hasOnly(['displayName', 'phone', 'photoURL', 'newsletterConsent', 'createdAt', 'updatedAt'])
+        && data.keys().hasAll(['displayName', 'newsletterConsent'])
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.newsletterConsent is bool
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2048));
+    }
+    function validBag(data) {
+      return data.keys().hasOnly(['items', 'updatedAt']) && data.keys().hasAll(['items'])
+        && data.items is list && data.items.size() <= 50;
+    }
+    match /products/{productId} {
+      allow get, list: if (resource.data.status == 'published') || admin();
+      allow create, update, delete: if false; // Admin SDK callable functions validate all changes.
+      match /inventory/{variantId} {
+        allow read: if admin();
+        allow write: if false;
+      }
+    }
+    match /customers/{uid} {
+      allow get: if owns(uid) || admin();
+      allow list: if admin();
+      allow create: if owns(uid) && validProfile(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if owns(uid) && validProfile(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'phone', 'photoURL', 'newsletterConsent', 'updatedAt']);
+      allow delete: if false;
+    }
+    match /carts/{uid} {
+      allow read: if owns(uid);
+      allow create, update: if owns(uid) && validBag(request.resource.data);
+      allow delete: if owns(uid);
+    }
+    match /wishlists/{uid} {
+      allow read: if owns(uid);
+      allow create, update: if owns(uid) && request.resource.data.keys().hasOnly(['productIds', 'updatedAt'])
+        && request.resource.data.productIds is list && request.resource.data.productIds.size() <= 200;
+      allow delete: if owns(uid);
+    }
+    match /orders/{orderId} {
+      allow get: if admin() || (signedIn() && resource.data.customerId == request.auth.uid);
+      allow list: if admin() || (signedIn() && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+    match /{privateCollection}/{docId} {
+      allow read, write: if false;
+    }
+    match /{path=**} { allow read, write: if false; }
+  }
+}

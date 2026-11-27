@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2f0e9">
+  <meta name="description" content="SIKKA — Indian streetwear, rooted in culture. Explore the collection on the rail.">
+  <title>SIKKA — Wear your identity</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <button class="nav-link" type="button" data-panel="about">About <span>↗</span></button>
+      <a class="wordmark" href="#top" aria-label="SIKKA home">SIKKA<span class="wordmark-mark">®</span></a>
+      <div class="header-actions"><button class="nav-link" type="button" data-panel="contact">Contact <span>↗</span></button><button class="nav-link bag-link" type="button" id="bag-open">Bag <span id="bag-count">0</span></button></div>
+    </header>
+
+    <main id="top">
+      <section class="intro" aria-labelledby="intro-title">
+        <p class="eyebrow"><span class="live-dot"></span> INDEPENDENT STREETWEAR · INDIA</p>
+        <h1 id="intro-title">Wear your <em>identity.</em></h1>
+        <div class="intro-foot">
+          <p>Culture in every thread.<br>Character in every detail.</p>
+          <p class="instruction"><span class="desktop-hint">HOVER TO TURN&nbsp; · &nbsp;CLICK TO EXPLORE</span><span class="mobile-hint">SWIPE TO BROWSE&nbsp; · &nbsp;TAP TWICE TO VIEW</span></p>
+          <p class="edition">THE FIRST EDITION <span>— NO. 01</span></p>
+        </div>
+      </section>
+
+      <section class="discovery-tools" aria-label="Find a garment"><label class="search-field"><span>FIND YOUR PIECE</span><input id="product-search" type="search" placeholder="Search pieces" autocomplete="off"></label><label class="collection-field"><span>COLLECTION</span><select id="collection-filter"><option value="all">All pieces</option></select></label><button id="clear-filters" type="button">CLEAR ↺</button></section>
+      <section class="showroom" aria-label="Interactive SIKKA clothing rack">
+        <div class="room-index"><span>01</span><i></i><span>THE RACK</span></div>
+        <div class="rail-assembly" aria-hidden="true">
+          <span class="rail-cap rail-cap-left"></span>
+          <span class="rail"></span>
+          <span class="rail-cap rail-cap-right"></span>
+          <span class="rail-post rail-post-left"></span>
+          <span class="rail-post rail-post-right"></span>
+        </div>
+        <div class="rack" id="rack" role="group" aria-label="Collection garments"></div>
+        <p class="empty-rack" id="empty-rack" hidden></p>
+        <p class="catalogue-status" id="catalogue-status" role="status" hidden></p>
+        <div class="product-caption" id="product-caption" aria-live="polite">
+          <span class="caption-rule"></span>
+          <div><p class="caption-collection" id="caption-collection">FIRST EDITION</p><p class="caption-name" id="caption-name">Choose a piece</p></div>
+          <p class="caption-price" id="caption-price">Move closer to discover</p>
+          <button class="caption-open" id="caption-open" type="button" disabled>VIEW PIECE <span>↗</span></button>
+        </div>
+        <p class="rack-note"><span>01</span> — <span id="rack-count">05</span> &nbsp; PIECES ON THE RAIL</p>
+      </section>
+      <div class="page-bottom"><span>MADE TO BE WORN YOUR WAY</span><span>SCROLL / EXPLORE</span><span>EST. IN INDIA&nbsp; ✳</span></div>
+    </main>
+  </div>
+
+  <div class="ticker" aria-label="SIKKA — Wear your identity, built different, rooted in culture">
+    <div class="ticker-track"><div class="ticker-copy">SIKKA <b>✳</b> WEAR YOUR IDENTITY <b>✳</b> BUILT DIFFERENT <b>✳</b> ROOTED IN CULTURE <b>✳</b> NOT JUST CLOTHING <b>✳</b> SIKKA <b>✳</b> WEAR YOUR IDENTITY <b>✳</b> BUILT DIFFERENT <b>✳</b> ROOTED IN CULTURE <b>✳</b> NOT JUST CLOTHING <b>✳</b></div></div>
+  </div>
+
+  <dialog class="detail-dialog" id="detail-dialog" aria-labelledby="detail-name">
+    <div class="detail-backdrop" data-close-detail></div>
+    <div class="detail-panel">
+      <button class="close-button" type="button" data-close-detail aria-label="Close product details">CLOSE <span>×</span></button>
+      <button class="detail-arrow detail-prev" type="button" aria-label="Previous product">←</button>
+      <div class="detail-visual"><img id="detail-image" alt=""></div>
+      <div class="detail-info">
+        <p class="detail-collection" id="detail-collection"></p>
+        <p class="detail-counter" id="detail-counter"></p>
+        <h2 id="detail-name"></h2>
+        <p class="detail-price" id="detail-price"></p>
+        <p class="detail-description" id="detail-description"></p>
+        <div class="purchase-options" id="purchase-options" hidden><label for="size-select">SELECT SIZE</label><select id="size-select" aria-label="Select a size"></select><label for="quantity-select">QUANTITY</label><input id="quantity-select" type="number" min="1" value="1"><button class="availability-button" id="add-to-bag" type="button">ADD TO BAG <span>+</span></button><button class="wishlist-button" id="wishlist-toggle" type="button">♡ SAVE TO WISHLIST</button></div>
+        <p class="purchase-note" id="purchase-note"></p>
+        <button class="availability-button" id="availability-button" type="button">SEE AVAILABILITY <span>↗</span></button>
+        <div class="availability-message" id="availability-message" hidden></div>
+      </div>
+      <button class="detail-arrow detail-next" type="button" aria-label="Next product">→</button>
+    </div>
+  </dialog>
+
+  <dialog class="bag-dialog" id="bag-dialog" aria-labelledby="bag-title"><div class="bag-backdrop" data-close-bag></div><section class="bag-panel"><button class="close-button" type="button" data-close-bag aria-label="Close shopping bag">CLOSE <span>×</span></button><p class="eyebrow">SIKKA / YOUR SELECTION</p><h2 id="bag-title">The bag <small id="bag-heading-count">(0)</small></h2><div id="bag-lines"></div><div class="bag-summary"><div><span>SUBTOTAL</span><strong id="bag-subtotal">—</strong></div><p>Shipping and taxes are shown only after store settings are configured.</p><button type="button" id="checkout-disabled" disabled>CHECKOUT NOT CONFIGURED</button></div></section></dialog>
+
+  <dialog class="info-dialog" id="info-dialog" aria-labelledby="info-title">
+    <div class="info-backdrop" data-close-info></div>
+    <section class="info-panel">
+      <button class="close-button" type="button" data-close-info aria-label="Close information">CLOSE <span>×</span></button>
+      <p class="eyebrow" id="info-kicker">SIKKA / ABOUT</p>
+      <h2 id="info-title"></h2>
+      <div id="info-body" class="info-body"></div>
+    </section>
+  </dialog>
+  <aside class="analytics-consent" id="analytics-consent" aria-label="Analytics preferences" hidden>
+    <div><strong>Help us improve the SIKKA experience</strong><p>Allow anonymous product usage analytics? No account or contact details are sent.</p></div>
+    <div class="analytics-consent-actions"><button id="analytics-decline" type="button">NO THANKS</button><button id="analytics-allow" type="button">ALLOW</button></div>
+  </aside>
+</body>
+</html>

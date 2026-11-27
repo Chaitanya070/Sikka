@@ -1,0 +1,13 @@
+/data/
+/uploads/
+.env
+.env.*
+functions/.env
+functions/.env.*
+functions/node_modules/
+node_modules/
+/.firebase/
+firebase-debug.log
+ui-debug.log
+*.pem
+*serviceAccount*.json
