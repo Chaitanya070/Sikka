@@ -35,7 +35,7 @@ function applySettings() {
   const description=document.querySelector('meta[name="description"]');
   if(description)description.content=settings.seoDescription;
   const logo=$('.wordmark');
-  if(logo?.firstChild) logo.firstChild.nodeValue=settings.brandName;
+  $('#brand-name').textContent=settings.brandName;
   logo?.setAttribute('aria-label',`${settings.brandName} home`);
   $('#hero-eyebrow').textContent=settings.eyebrow;
   setHeadline(settings.heroLead,settings.heroAccent);
