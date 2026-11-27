@@ -17,14 +17,36 @@ export const DEFAULT_SETTINGS = {
   pageColor:'#f3f1ea', textColor:'#141412', accentColor:'#dfff00'
 };
 
-export function loadStoreData() {
+function validStoreData(saved) {
+  return saved && Array.isArray(saved.products) && saved.settings && typeof saved.settings === 'object'
+    ? { products:saved.products, settings:{ ...DEFAULT_SETTINGS, ...saved.settings } }
+    : null;
+}
+
+export function loadLocalStoreData() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORE_DATA_KEY) || 'null');
-    if (saved && Array.isArray(saved.products) && saved.settings && typeof saved.settings === 'object') {
-      return { products:saved.products, settings:{ ...DEFAULT_SETTINGS, ...saved.settings } };
-    }
+    return validStoreData(JSON.parse(localStorage.getItem(STORE_DATA_KEY) || 'null'));
   } catch {}
-  return { products:structuredClone(DEFAULT_PRODUCTS), settings:{ ...DEFAULT_SETTINGS } };
+  return null;
+}
+
+export async function loadPublishedStoreData() {
+  try {
+    const response = await fetch(`/store-content.json?v=${Date.now()}`, { cache:'no-store' });
+    if (!response.ok) return null;
+    return validStoreData(await response.json());
+  } catch { return null; }
+}
+
+export async function loadStoreData() {
+  return await loadPublishedStoreData() || loadLocalStoreData() || {
+    products:structuredClone(DEFAULT_PRODUCTS), settings:{ ...DEFAULT_SETTINGS }
+  };
+}
+
+export async function loadStudioData() {
+  const [sharedData, localData] = await Promise.all([loadPublishedStoreData(), Promise.resolve(loadLocalStoreData())]);
+  return { sharedData, localData };
 }
 
 export function saveStoreData(data) {
@@ -33,5 +55,27 @@ export function saveStoreData(data) {
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function publishStoreData(data) {
+  let secret = sessionStorage.getItem('sikka-studio-secret') || '';
+  if (!secret) {
+    secret = prompt('Enter the SIKKA Studio publishing password configured in Vercel:') || '';
+    if (!secret) return { ok:false, message:'Publishing cancelled. Your edits are saved in this browser.' };
+    sessionStorage.setItem('sikka-studio-secret', secret);
+  }
+  try {
+    const response = await fetch('/api/store-content', {
+      method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':`Bearer ${secret}` },
+      body:JSON.stringify({ products:data.products, settings:{ ...DEFAULT_SETTINGS, ...data.settings } })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 401) sessionStorage.removeItem('sikka-studio-secret');
+    return response.ok
+      ? { ok:true, message:'Published to GitHub. Vercel is updating the live store.' }
+      : { ok:false, message:result.error || `Could not publish (HTTP ${response.status}).` };
+  } catch {
+    return { ok:false, message:'Saved in this browser. GitHub publishing is unavailable until the site is deployed on Vercel.' };
   }
 }

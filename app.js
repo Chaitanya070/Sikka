@@ -1,6 +1,6 @@
 import { loadStoreData, STORE_DATA_KEY } from './store-data.js';
 
-const storeData = loadStoreData();
+const storeData = await loadStoreData();
 const settings = storeData.settings;
 let products = storeData.products.filter(product => product.status !== 'archived' && product.status !== 'draft');
 

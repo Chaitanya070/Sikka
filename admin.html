@@ -19,7 +19,7 @@
     <button class="nav-item active" data-view="overview">◫ <span>Overview</span></button>
     <button class="nav-item" data-view="products">▤ <span>Products</span></button>
     <button class="nav-item" data-view="storefront">◉ <span>Storefront</span></button>
-    <div class="sidebar-bottom"><span class="secure-dot"></span><span>Local preview</span></div>
+    <div class="sidebar-bottom"><span class="secure-dot"></span><span>Shared publishing</span></div>
   </aside>
 
   <section class="admin-main">
@@ -27,7 +27,8 @@
       <div><p class="kicker">SIKKA · CLIENT SHOWCASE</p><h1 id="page-title">Overview</h1></div>
       <div class="account-menu"><a class="text-button" href="/" target="_blank" rel="noreferrer">VIEW STORE ↗</a></div>
     </header>
-    <div class="notice-bar"><strong>Preview mode</strong><span>Sample prices and stock are provided for the client showcase. Edit them in Products; bag and wishlist are demos with no connected checkout.</span></div>
+    <div class="notice-bar"><strong>Studio sync</strong><span>Edits save in this browser and publish to GitHub. Vercel rebuilds the shared storefront so it can update on your other devices. Bag and wishlist are demos with no connected checkout.</span></div>
+    <div class="sync-conflict" id="sync-conflict" hidden><div><strong>This browser and the shared store have different edits.</strong><span>Choose which version should become the shared version.</span></div><button class="secondary-button" id="use-shared" type="button">LOAD SHARED VERSION</button><button class="primary-button" id="publish-local" type="button">PUBLISH THIS BROWSER</button></div>
 
     <section id="view-overview" class="view">
       <div class="metrics">

@@ -1,7 +1,8 @@
-import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS, loadStoreData, saveStoreData } from './store-data.js';
+import { DEFAULT_PRODUCTS, DEFAULT_SETTINGS, loadStudioData, publishStoreData, saveStoreData } from './store-data.js';
 
 const $ = (selector, root=document) => root.querySelector(selector);
-const data = loadStoreData();
+const boot = await loadStudioData();
+const data = boot.localData || boot.sharedData || { products:structuredClone(DEFAULT_PRODUCTS), settings:{ ...DEFAULT_SETTINGS } };
 const app = { products:data.products, settings:data.settings, activeView:'overview', editing:null, pending:{} };
 const form = $('#product-form');
 const dialog = $('#product-dialog');
@@ -20,9 +21,40 @@ function toast(message) {
 
 function persist(message='Changes saved in this browser.') {
   const ok = saveStoreData(app);
-  if (ok) toast(message);
+  if (ok) {
+    toast('Saved here. Publishing to GitHub…');
+    publishStoreData(app).then(result => {
+      toast(result.message || message);
+      if(result.ok)$('#sync-conflict').hidden=true;
+    });
+  }
   else toast('Browser storage is full. Export your content or use smaller product images.');
   return ok;
+}
+
+function sameContent(first, second) {
+  return JSON.stringify(first.products)===JSON.stringify(second.products)
+    && JSON.stringify(first.settings)===JSON.stringify(second.settings);
+}
+
+function showSyncConflict() {
+  if (!boot.sharedData || !boot.localData || sameContent(boot.sharedData,boot.localData)) return;
+  const panel=$('#sync-conflict');
+  panel.hidden=false;
+  $('#use-shared').addEventListener('click',()=>{
+    app.products=structuredClone(boot.sharedData.products);
+    app.settings={...boot.sharedData.settings};
+    saveStoreData(app);
+    panel.hidden=true;
+    renderProducts();
+    fillSettings();
+    toast('Loaded the shared GitHub version.');
+  });
+  $('#publish-local').addEventListener('click',async()=>{
+    const result=await publishStoreData(app);
+    toast(result.message);
+    if(result.ok)panel.hidden=true;
+  });
 }
 
 function money(value) {
@@ -232,6 +264,7 @@ $('#archive-product').addEventListener('click',()=>{if(app.editing&&archiveProdu
 
 fillSettings();
 renderProducts();
+showSyncConflict();
 
 window.addEventListener('storage',event=>{
   if (event.key==='sikka-showcase-v1') location.reload();
